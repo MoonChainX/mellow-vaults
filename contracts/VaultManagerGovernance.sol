@@ -2,20 +2,30 @@
 pragma solidity 0.8.9;
 
 import "@openzeppelin/contracts/utils/introspection/ERC165.sol";
-import "./GovernanceAccessControl.sol";
+import "./DefaultAccessControl.sol";
 import "./libraries/Common.sol";
 
 import "./interfaces/IProtocolGovernance.sol";
 import "./interfaces/IVaultManagerGovernance.sol";
 
-contract VaultManagerGovernance is GovernanceAccessControl, IVaultManagerGovernance {
+contract VaultManagerGovernance is IVaultManagerGovernance {
     GovernanceParams private _governanceParams;
     GovernanceParams private _pendingGovernanceParams;
     uint256 private _pendingGovernanceParamsTimestamp;
 
-    constructor(bool permissionless, IProtocolGovernance protocolGovernance) {
-        _governanceParams = GovernanceParams({permissionless: permissionless, protocolGovernance: protocolGovernance});
+    constructor(
+        bool permissionless,
+        IProtocolGovernance protocolGovernance,
+        IVaultFactory factory
+    ) {
+        _governanceParams = GovernanceParams({
+            permissionless: permissionless,
+            protocolGovernance: protocolGovernance,
+            factory: factory
+        });
     }
+
+    /// -------------------  PUBLIC, VIEW  -------------------
 
     function governanceParams() public view returns (GovernanceParams memory) {
         return _governanceParams;
@@ -29,8 +39,10 @@ contract VaultManagerGovernance is GovernanceAccessControl, IVaultManagerGoverna
         return _pendingGovernanceParamsTimestamp;
     }
 
+    /// -------------------  PUBLIC, PROTOCOL ADMIN  -------------------
+
     function setPendingGovernanceParams(GovernanceParams calldata newGovernanceParams) external {
-        require(_isGovernanceOrDelegate(), "GD");
+        require(_isProtocolAdmin(), "ADM");
         require(address(newGovernanceParams.protocolGovernance) != address(0), "ZMG");
         _pendingGovernanceParams = newGovernanceParams;
         _pendingGovernanceParamsTimestamp = block.timestamp + _governanceParams.protocolGovernance.governanceDelay();
@@ -38,10 +50,16 @@ contract VaultManagerGovernance is GovernanceAccessControl, IVaultManagerGoverna
     }
 
     function commitGovernanceParams() external {
-        require(_isGovernanceOrDelegate(), "GD");
+        require(_isProtocolAdmin(), "ADM");
         require(_pendingGovernanceParamsTimestamp > 0, "NULL");
         require(block.timestamp > _pendingGovernanceParamsTimestamp, "TS");
         _governanceParams = _pendingGovernanceParams;
         emit CommitGovernanceParams(_governanceParams);
+    }
+
+    /// -------------------  PRIVATE, VIEW  -------------------
+
+    function _isProtocolAdmin() internal view returns (bool) {
+        return _governanceParams.protocolGovernance.isAdmin();
     }
 }
