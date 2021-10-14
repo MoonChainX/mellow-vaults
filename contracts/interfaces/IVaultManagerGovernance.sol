@@ -2,11 +2,13 @@
 pragma solidity 0.8.9;
 
 import "./IProtocolGovernance.sol";
+import "./IVaultFactory.sol";
 
 interface IVaultManagerGovernance {
     struct GovernanceParams {
         bool permissionless;
         IProtocolGovernance protocolGovernance;
+        IVaultFactory factory;
     }
 
     function governanceParams() external view returns (GovernanceParams memory);
