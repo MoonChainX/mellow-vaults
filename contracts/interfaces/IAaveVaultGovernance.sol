@@ -11,7 +11,7 @@ interface IAaveVaultGovernance is IVaultGovernance {
         address strategyTreasury;
     }
     /// @notice Params that could be changed by Protocol Governance with Protocol Governance delay
-    /// @param lendingPool Reference to LendingPool
+    /// @param lendingPool Reference to Aave LendingPool
     struct DelayedProtocolParams {
         ILendingPool lendingPool;
     }
