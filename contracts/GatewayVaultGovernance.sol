@@ -2,56 +2,53 @@
 pragma solidity 0.8.9;
 
 import "./interfaces/IProtocolGovernance.sol";
-import "./interfaces/IVaultFactory.sol";
-import "./interfaces/IGatewayVaultManager.sol";
 import "./interfaces/IGatewayVaultGovernance.sol";
-import "./interfaces/external/univ3/INonfungiblePositionManager.sol";
 import "./VaultGovernance.sol";
 
 contract GatewayVaultGovernance is IGatewayVaultGovernance, VaultGovernance {
-    address[] private _redirects;
-    uint256[] private _limits;
-
     /// @notice Creates a new contract
-    /// @param tokens A set of tokens that will be managed by the Vault
-    /// @param manager Reference to Gateway Vault Manager
-    /// @param treasury Strategy treasury address that will be used to collect Strategy Performance Fee
-    /// @param admin Admin of the Vault
-    /// @param redirects_ Subvaults of the vault
-    constructor(
-        address[] memory tokens,
-        IVaultManager manager,
-        address treasury,
-        address admin,
-        address[] memory redirects_,
-        uint256[] memory limits_
-    ) VaultGovernance(tokens, manager, treasury, admin) {
-        _redirects = redirects_;
-        _limits = limits_;
+    /// @param internalParams_ Initial Internal Params
+    constructor(InternalParams memory internalParams_) VaultGovernance(internalParams_) {}
+
+    /// @inheritdoc IGatewayVaultGovernance
+    function delayedStrategyParams(uint256 nft) public view returns (DelayedStrategyParams memory) {
+        return abi.decode(_delayedStrategyParams[nft], (DelayedStrategyParams));
     }
 
-    function limits() external view returns (uint256[] memory) {
-        return _limits;
+    /// @inheritdoc IGatewayVaultGovernance
+    function stagedDelayedStrategyParams(uint256 nft) external view returns (DelayedStrategyParams memory) {
+        return abi.decode(_stagedDelayedStrategyParams[nft], (DelayedStrategyParams));
     }
 
-    function redirects() external view returns (address[] memory) {
-        return _redirects;
+    /// @inheritdoc IGatewayVaultGovernance
+    function strategyParams(uint256 nft) external view returns (StrategyParams memory) {
+        return abi.decode(_strategyParams[nft], (StrategyParams));
     }
 
-    function setLimits(uint256[] calldata newLimits) external {
-        require(isAdmin(msg.sender), "ADM");
-        require(newLimits.length == vaultTokens().length, "TL");
-        _limits = newLimits;
-        emit SetLimits(newLimits);
+    /// @inheritdoc IGatewayVaultGovernance
+    function stageDelayedStrategyParams(uint256 nft, DelayedStrategyParams calldata params) external {
+        _stageDelayedStrategyParams(nft, abi.encode(params));
+        emit StageDelayedStrategyParams(tx.origin, msg.sender, nft, params, _delayedStrategyParamsTimestamp[nft]);
     }
 
-    function setRedirects(address[] calldata newRedirects) external {
-        require(isAdmin(msg.sender), "ADM");
-        require(newRedirects.length == vaultTokens().length, "TL");
-        _redirects = newRedirects;
-        emit SetRedirects(newRedirects);
+    function strategyTreasury(uint256 nft) external view override(IVaultGovernance, VaultGovernance) returns (address) {
+        return delayedStrategyParams(nft).strategyTreasury;
     }
 
-    event SetLimits(uint256[] limits);
-    event SetRedirects(address[] redirects);
+    /// @inheritdoc IGatewayVaultGovernance
+    function commitDelayedStrategyParams(uint256 nft) external {
+        _commitDelayedStrategyParams(nft);
+        emit CommitDelayedStrategyParams(
+            tx.origin,
+            msg.sender,
+            nft,
+            abi.decode(_delayedStrategyParams[nft], (DelayedStrategyParams))
+        );
+    }
+
+    /// @inheritdoc IGatewayVaultGovernance
+    function setStrategyParams(uint256 nft, StrategyParams calldata params) external {
+        _setStrategyParams(nft, abi.encode(params));
+        emit SetStrategyParams(tx.origin, msg.sender, nft, params);
+    }
 }
