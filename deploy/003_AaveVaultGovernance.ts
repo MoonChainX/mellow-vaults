@@ -38,4 +38,4 @@ const func: DeployFunction = async function (hre: HardhatRuntimeEnvironment) {
     }
 };
 export default func;
-func.tags = ["ProtocolGovernance", "Vaults"];
+func.tags = ["AaveVaultGovernance", "Vaults"];
