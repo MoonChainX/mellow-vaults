@@ -7,7 +7,7 @@ import {
     VaultGovernance,
     ProtocolGovernance,
 } from "./library/Types";
-import { deployERC20VaultSystem } from "./library/Deployments";
+import { deploySubVaultSystem } from "./library/Deployments";
 import { sleep } from "./library/Helpers";
 
 describe("ERC20VaultGovernance", () => {
@@ -30,11 +30,12 @@ describe("ERC20VaultGovernance", () => {
         deployment = deployments.createFixture(async () => {
             await deployments.fixture();
             ({ protocolGovernance, vaultGovernance, tokens, nft } =
-                await deployERC20VaultSystem({
+                await deploySubVaultSystem({
                     tokensCount: tokensCount,
                     adminSigner: admin,
                     treasury: await treasury.getAddress(),
                     vaultOwner: await deployer.getAddress(),
+                    vaultType: "ERC20",
                 }));
         });
     });
