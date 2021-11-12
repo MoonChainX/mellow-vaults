@@ -9,6 +9,7 @@ import {
 import {
     deployERC20Tokens,
     deployVaultGovernanceSystem,
+    deploySubVaultSystem,
 } from "./library/Deployments";
 import Exceptions from "./library/Exceptions";
 import { expect } from "chai";
@@ -28,12 +29,16 @@ describe("AaveVaultFactory", () => {
         [deployer, admin, stranger, treasury] = await ethers.getSigners();
         deployment = deployments.createFixture(async () => {
             await deployments.fixture();
-            ({ vaultFactory, vaultGovernance } =
-                await deployVaultGovernanceSystem({
-                    adminSigner: admin,
-                    treasury: await treasury.getAddress(),
-                    vaultType: "Aave" as VaultType,
-                }));
+            ({
+                AaveVaultFactory: vaultFactory,
+                AaveVaultGovernance: vaultGovernance,
+            } = await deploySubVaultSystem({
+                tokensCount: 2,
+                adminSigner: admin,
+                vaultOwner: await deployer.getAddress(),
+                treasury: await treasury.getAddress(),
+                dontUseTestSetup: true,
+            }));
             tokens = await deployERC20Tokens(tokensCount);
         });
     });
