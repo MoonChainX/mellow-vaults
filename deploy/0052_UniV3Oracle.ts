@@ -6,23 +6,10 @@ import { ALL_NETWORKS, MAIN_NETWORKS } from "./0000_utils";
 const func: DeployFunction = async function (hre: HardhatRuntimeEnvironment) {
     const { deployments, getNamedAccounts } = hre;
     const { deploy, get, read, execute } = deployments;
-    const {
-        deployer,
-        admin,
-        weth,
-        wbtc,
-        usdc,
-        chainlinkEth,
-        chainlinkBtc,
-        chainlinkUsdc,
-    } = await getNamedAccounts();
-    await deploy("ChainlinkOracle", {
+    const { deployer, admin, uniswapV3Factory } = await getNamedAccounts();
+    await deploy("UniV3Oracle", {
         from: deployer,
-        args: [
-            [weth, wbtc, usdc],
-            [chainlinkEth, chainlinkBtc, chainlinkUsdc],
-            admin,
-        ],
+        args: [uniswapV3Factory, 10, admin],
         log: true,
         autoMine: true,
     });
