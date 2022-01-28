@@ -141,8 +141,6 @@ contract<ERC20RootVault, DeployOptions, CustomContext>(
       await this.deploymentFixture();
     });
 
-    let pid = 0;
-
     pit(
       `
         (balanceOf o deposit) != 0
@@ -169,7 +167,6 @@ contract<ERC20RootVault, DeployOptions, CustomContext>(
         amountUSDC: BigNumber,
         amountWETH: BigNumber
       ) => {
-        console.log(`test no ${++pid}`);
         await this.subject
           .connect(this.deployer)
           .deposit([amountUSDC, amountWETH], 0);
