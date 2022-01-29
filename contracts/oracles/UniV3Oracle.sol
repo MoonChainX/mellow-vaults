@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSL-1.1
 pragma solidity 0.8.9;
 
+import "@openzeppelin/contracts/utils/structs/EnumerableSet.sol";
 import "../interfaces/utils/IContractMeta.sol";
 import "../interfaces/external/univ3/IUniswapV3Pool.sol";
 import "../interfaces/external/univ3/IUniswapV3Factory.sol";
@@ -12,22 +13,40 @@ import "../libraries/CommonLibrary.sol";
 import "../utils/DefaultAccessControl.sol";
 
 contract UniV3Oracle is IContractMeta, IUniV3Oracle, DefaultAccessControl {
+    using EnumerableSet for EnumerableSet.AddressSet;
+
     bytes32 public constant CONTRACT_NAME = "UniV3Oracle";
     bytes32 public constant CONTRACT_VERSION = "1.0.0";
+    uint16 public constant LOW_OBS = 10; // >= 2.5 min
+    uint16 public constant MID_OBS = 30; // >= 7.5 min
+    uint16 public constant HIGH_OBS = 100; // >= 30 min
 
     IUniswapV3Factory public immutable factory;
-    uint16 public observationsForAverage;
+    mapping(address => mapping(address => IUniswapV3Pool)) poolsIndex;
+    EnumerableSet.AddressSet private _pools;
 
     constructor(
         IUniswapV3Factory factory_,
-        uint16 observationsForAverage_,
+        address[] pools,
         address admin
     ) DefaultAccessControl(admin) {
         factory = factory_;
-        observationsForAverage = observationsForAverage_;
+        _addUniV3Pools(pools);
     }
 
     // -------------------------  EXTERNAL, VIEW  ------------------------------
+
+    /// @inheritdoc IOracle
+    function price(
+        address token0,
+        address token1,
+        uint256[] calldata safetyIndices
+    ) external view returns (uint256[] memory pricesX96, uint256[] memory actualSafetyIndices) {
+        uint256[] memory safetyIndicesIdx = new uint256[](5);
+        for (uint256 i = 0; i < safetyIndices.length; i++) {
+            safetyIndicesIdx[safetyIndices[]]
+        }
+    }
 
     /// @inheritdoc IUniV3Oracle
     function prices(address token0, address token1) external view returns (uint256 spotPriceX96, uint256 avgPriceX96) {
@@ -65,15 +84,59 @@ contract UniV3Oracle is IContractMeta, IUniV3Oracle, DefaultAccessControl {
 
     // -------------------------  EXTERNAL, MUTATING  ------------------------------
 
-    /// @inheritdoc IUniV3Oracle
-    function setObservationsForAverage(uint16 newObservationsForAverage) external {
-        require(isAdmin(msg.sender), ExceptionsLibrary.FORBIDDEN);
-        require(observationsForAverage > 1, ExceptionsLibrary.INVALID_VALUE);
-        observationsForAverage = newObservationsForAverage;
-        emit SetObservationsForAverage(tx.origin, msg.sender, newObservationsForAverage);
+    function addUniV3Pools(IUniswapV3Pool[] memory pools) external {
+        _addUniV3Pools(pools);
+    }
+
+    // -------------------------  INTERNAL, VIEW  ------------------------------
+
+    function _spotPrice(IUniswapV3Pool pool)
+        external
+        view
+        returns (
+            bool success,
+            uint256 priceX96,
+            uint256 priceMinX96,
+            uint256 priceMaxX96
+        )
+    {
+        (uint256 spotSqrtPriceX96, , , , , , ) = IUniswapV3Pool(pool).slot0();
+    }
+
+    function obsForSafety(uint8 safety) internal view returns (uint16) {
+        if (safety == 2) {
+            return LOW_OBS;
+        } else if (safety == 3) {
+            return MID_OBS;
+        } else if (safety == 4) {
+            return HIGH_OBS;
+        }
+        return 0;
+    }
+
+    function _addUniV3Pools(IUniswapV3Pool[] memory pools) internal {
+        address[] memory replaced = new address[](pools.length);
+        uint256 j;
+        for (uint256 i = 0; i < pools.length; i++) {
+            IUniswapV3Pool pool = pools[i];
+            address token0 = pool.token0();
+            address token1 = pool.token1();
+            _pools.add(pool);
+            IUniswapV3Pool currentPool = poolsIndex[token0][token1];
+            if (address(currentPool) != address(0)) {
+                replaced[j] = currentPool;
+                j += 1;
+            }
+            poolsIndex[token0][token1] = pool;
+            poolsIndex[token1][token0] = pool;
+        }
+        assembly {
+            mstore(replaced, j)
+        }
+        emit PoolsAdded(tx.origin, msg.sender, pools, replaced);
     }
 
     // --------------------------  EVENTS  --------------------------
 
-    event SetObservationsForAverage(address indexed origin, address indexed sender, uint16 observationsForAverage);
+    event PoolsAdded(address indexed origin, address indexed sender, address[] pools, address[] replacedPools);
 }
