@@ -3,6 +3,7 @@ pragma solidity 0.8.9;
 
 import "../external/kyber/periphery/IBasePositionManager.sol";
 import "../external/kyber/IKyberSwapElasticLM.sol";
+import "../external/kyber/periphery/IRouter.sol";
 import "../oracles/IOracle.sol";
 import "./IVaultGovernance.sol";
 import "./IKyberVault.sol";
@@ -13,6 +14,7 @@ interface IKyberVaultGovernance is IVaultGovernance {
         IBasePositionManager positionManager;
         IKyberSwapElasticLM farm;
         IOracle mellowOracle;
+        IRouter router;
     }
 
     struct DelayedStrategyParams {

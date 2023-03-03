@@ -28,11 +28,14 @@ contract KyberVault is IKyberVault, IntegrationVault {
     uint256 public kyberNft;
 
     IBasePositionManager private _positionManager;
-    KyberHelper private _kyberHelper;
+    KyberHelper public kyberHelper;
+    IRouter public router;
 
     IKyberSwapElasticLM public farm;
     IOracle public mellowOracle;
     uint256 public pid;
+
+    bool public isLiquidityInFarm;
 
     // -------------------  EXTERNAL, VIEW  -------------------
 
@@ -40,7 +43,7 @@ contract KyberVault is IKyberVault, IntegrationVault {
     function tvl() public view returns (uint256[] memory minTokenAmounts, uint256[] memory maxTokenAmounts) {
         if (kyberNft == 0) return (new uint256[](2), new uint256[](2));
         (uint160 sqrtPriceX96, , , ) = pool.getPoolState();
-        minTokenAmounts = _kyberHelper.calculateTvlBySqrtPriceX96(kyberNft, sqrtPriceX96);
+        minTokenAmounts = kyberHelper.calculateTvlBySqrtPriceX96(pool, kyberNft, sqrtPriceX96);
 
         if (address(farm) != address(0)) {
             uint256 pointer = 0;
@@ -104,12 +107,12 @@ contract KyberVault is IKyberVault, IntegrationVault {
 
     /// @inheritdoc IKyberVault
     function liquidityToTokenAmounts(uint128 liquidity) external view returns (uint256[] memory tokenAmounts) {
-        tokenAmounts = _kyberHelper.liquidityToTokenAmounts(liquidity, pool, kyberNft);
+        tokenAmounts = kyberHelper.liquidityToTokenAmounts(liquidity, pool, kyberNft);
     }
 
     /// @inheritdoc IKyberVault
     function tokenAmountsToLiquidity(uint256[] memory tokenAmounts) public view returns (uint128 liquidity) {
-        liquidity = _kyberHelper.tokenAmountsToLiquidity(tokenAmounts, pool, kyberNft);
+        liquidity = kyberHelper.tokenAmountsToLiquidity(tokenAmounts, pool, kyberNft);
     }
 
     // -------------------  EXTERNAL, MUTATING  -------------------
@@ -124,10 +127,11 @@ contract KyberVault is IKyberVault, IntegrationVault {
         _initialize(vaultTokens_, nft_);
         _positionManager = IKyberVaultGovernance(address(_vaultGovernance)).delayedProtocolParams().positionManager;
         farm = IKyberVaultGovernance(address(_vaultGovernance)).delayedProtocolParams().farm;
+        router = IKyberVaultGovernance(address(_vaultGovernance)).delayedProtocolParams().router;
         pid = IKyberVaultGovernance(address(_vaultGovernance)).delayedStrategyParams(nft_).pid;
         mellowOracle = IKyberVaultGovernance(address(_vaultGovernance)).delayedProtocolParams().mellowOracle;
         pool = IPool(IFactory(_positionManager.factory()).getPool(vaultTokens_[0], vaultTokens_[1], fee_));
-        _kyberHelper = KyberHelper(kyberHepler_);
+        kyberHelper = KyberHelper(kyberHepler_);
         require(address(pool) != address(0), ExceptionsLibrary.NOT_FOUND);
     }
 
@@ -141,23 +145,31 @@ contract KyberVault is IKyberVault, IntegrationVault {
             return;
         }
 
+        (IBasePositionManager.Position memory position, ) = _positionManager.positions(kyberNft);
+        if (position.liquidity == 0) {
+            return;
+        }
+
         _positionManager.approve(address(farm), kyberNft);
 
         uint256[] memory nftIds = new uint256[](1);
         nftIds[0] = kyberNft;
 
         uint256[] memory liqs = new uint256[](1);
-        (IBasePositionManager.Position memory position, ) = _positionManager.positions(kyberNft);
         liqs[0] = position.liquidity;
 
         farm.deposit(nftIds);
         farm.join(pid, nftIds, liqs);
+
+        isLiquidityInFarm = true;
     }
 
     function _withdrawFromFarm(address to) internal {
-        if (address(farm) == address(0) || kyberNft == 0) {
+        if (address(farm) == address(0) || kyberNft == 0 || !isLiquidityInFarm) {
             return;
         }
+
+        isLiquidityInFarm = false;
 
         uint256[] memory nftIds = new uint256[](1);
         nftIds[0] = kyberNft;
@@ -184,9 +196,23 @@ contract KyberVault is IKyberVault, IntegrationVault {
                 bytes memory path = IKyberVaultGovernance(address(_vaultGovernance)).delayedStrategyParams(_nft).paths[
                     pointer
                 ];
-                // add swap on path here
+
+                uint256 toSwap = IERC20(rewardTokens[i]).balanceOf(address(this));
+
+                if (toSwap > 0) {
+                    router.swapExactInput(
+                        IRouter.ExactInputParams({
+                            path: path,
+                            recipient: address(this),
+                            deadline: block.timestamp + 1,
+                            amountIn: IERC20(rewardTokens[i]).balanceOf(address(this)),
+                            minAmountOut: 0
+                        })
+                    );
+                }
+
+                pointer += 1;
             }
-            pointer += 1;
         }
     }
 
@@ -344,7 +370,7 @@ contract KyberVault is IKyberVault, IntegrationVault {
             (IBasePositionManager.Position memory position, ) = _positionManager.positions(kyberNft);
 
             (uint160 sqrtPriceX96, , , ) = pool.getPoolState();
-            liquidityToPull = _kyberHelper.tokenAmountsToMaximalLiquidity(
+            liquidityToPull = kyberHelper.tokenAmountsToMaximalLiquidity(
                 sqrtPriceX96,
                 position.tickLower,
                 position.tickUpper,
@@ -353,9 +379,13 @@ contract KyberVault is IKyberVault, IntegrationVault {
             );
             liquidityToPull = position.liquidity < liquidityToPull ? position.liquidity : liquidityToPull;
         }
+
+        uint256 amount0;
+        uint256 amount1;
+
         if (liquidityToPull != 0) {
             Pair memory minAmounts = Pair({a0: opts.amount0Min, a1: opts.amount1Min});
-            _positionManager.removeLiquidity(
+            (amount0, amount1, ) = _positionManager.removeLiquidity(
                 IBasePositionManager.RemoveLiquidityParams({
                     tokenId: kyberNft,
                     liquidity: liquidityToPull,
@@ -367,6 +397,10 @@ contract KyberVault is IKyberVault, IntegrationVault {
         }
 
         (uint256 amount0Collected, uint256 amount1Collected) = _burnRTokens();
+
+        amount0Collected += amount0;
+        amount1Collected += amount1;
+
         address[] memory tokens = _vaultTokens;
         IERC20(tokens[0]).safeTransfer(to, amount0Collected);
         IERC20(tokens[1]).safeTransfer(to, amount1Collected);

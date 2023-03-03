@@ -18,6 +18,7 @@ contract KyberVaultGovernance is ContractMeta, IKyberVaultGovernance, VaultGover
         require(address(delayedProtocolParams_.positionManager) != address(0), ExceptionsLibrary.ADDRESS_ZERO);
         require(address(delayedProtocolParams_.farm) != address(0), ExceptionsLibrary.ADDRESS_ZERO);
         require(address(delayedProtocolParams_.mellowOracle) != address(0), ExceptionsLibrary.ADDRESS_ZERO);
+        require(address(delayedProtocolParams_.router) != address(0), ExceptionsLibrary.ADDRESS_ZERO);
         _delayedProtocolParams = abi.encode(delayedProtocolParams_);
     }
 
@@ -36,7 +37,8 @@ contract KyberVaultGovernance is ContractMeta, IKyberVaultGovernance, VaultGover
                 DelayedProtocolParams({
                     positionManager: IBasePositionManager(address(0)),
                     farm: IKyberSwapElasticLM(address(0)),
-                    mellowOracle: IOracle(address(0))
+                    mellowOracle: IOracle(address(0)),
+                    router: IRouter(address(0))
                 });
         }
         return abi.decode(_stagedDelayedProtocolParams, (DelayedProtocolParams));

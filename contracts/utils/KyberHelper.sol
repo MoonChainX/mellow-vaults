@@ -4,6 +4,7 @@ pragma solidity 0.8.9;
 import "../interfaces/external/kyber/IPool.sol";
 import "../interfaces/external/kyber/IFactory.sol";
 import "../interfaces/external/kyber/periphery/IBasePositionManager.sol";
+import "../interfaces/external/kyber/periphery/helpers/TicksFeeReader.sol";
 
 import "../libraries/CommonLibrary.sol";
 import "../libraries/external/LiquidityMath.sol";
@@ -12,10 +13,12 @@ import "../libraries/external/TickMath.sol";
 
 contract KyberHelper {
     IBasePositionManager public immutable positionManager;
+    TicksFeesReader public immutable ticksManager;
 
-    constructor(IBasePositionManager positionManager_) {
+    constructor(IBasePositionManager positionManager_, TicksFeesReader ticksManager_) {
         require(address(positionManager_) != address(0));
         positionManager = positionManager_;
+        ticksManager = ticksManager_;
     }
 
     function liquidityToTokenAmounts(
@@ -36,7 +39,7 @@ contract KyberHelper {
             sqrtPriceAX96,
             sqrtPriceBX96,
             liquidity,
-            false
+            true
         );
     }
 
@@ -83,11 +86,11 @@ contract KyberHelper {
     }
 
     /// @dev returns with "Invalid Token ID" for non-existent nfts
-    function calculateTvlBySqrtPriceX96(uint256 kyberNft, uint160 sqrtPriceX96)
-        public
-        view
-        returns (uint256[] memory tokenAmounts)
-    {
+    function calculateTvlBySqrtPriceX96(
+        IPool pool,
+        uint256 kyberNft,
+        uint160 sqrtPriceX96
+    ) public view returns (uint256[] memory tokenAmounts) {
         tokenAmounts = new uint256[](2);
 
         (IBasePositionManager.Position memory position, ) = positionManager.positions(kyberNft);
@@ -100,13 +103,15 @@ contract KyberHelper {
             sqrtPriceAX96,
             sqrtPriceBX96,
             position.liquidity,
-            false
+            true
         );
 
-        (uint256 feeAmount0, uint256 feeAmount1) = QtyDeltaMath.getQtysFromBurnRTokens(
-            sqrtPriceX96,
-            position.liquidity
+        (uint256 feeAmount0, uint256 feeAmount1) = ticksManager.getTotalFeesOwedToPosition(
+            positionManager,
+            pool,
+            kyberNft
         );
+
         tokenAmounts[0] += feeAmount0;
         tokenAmounts[1] += feeAmount1;
     }
