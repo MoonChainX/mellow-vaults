@@ -28,7 +28,7 @@ contract KyberPulseStrategy is ContractMeta, Multicall, DefaultAccessControlLate
 
     /// @param router 1inch router to process swaps with optimal routing && smallest possible slippage
     /// @param erc20Vault buffer vault of rootVault system
-    /// @param kyberVault vault containing a algebra position, allowing to add and withdraw liquidity from it
+    /// @param kyberVault vault containing a kyber pool position, allowing to add and withdraw liquidity from it
     /// @param tokens array of length 2 with strategy and vaults tokens
     struct ImmutableParams {
         address router;
@@ -74,7 +74,7 @@ contract KyberPulseStrategy is ContractMeta, Multicall, DefaultAccessControlLate
     /// @dev structure with all mutable params of the strategy
     MutableParams public mutableParams;
 
-    /// @param positionManager_ Algebra NonfungiblePositionManager
+    /// @param positionManager_ Kyber BasePositionManager
     constructor(IBasePositionManager positionManager_) {
         require(address(positionManager_) != address(0), ExceptionsLibrary.ADDRESS_ZERO);
         positionManager = positionManager_;
@@ -110,9 +110,9 @@ contract KyberPulseStrategy is ContractMeta, Multicall, DefaultAccessControlLate
 
     /// @dev Rebalancing goes like this:
     /// 1. Function checks the current states of the pools, and if the volatility is significant, the transaction reverts.
-    /// 2. If necessary, a new position is minted on quickSwapVault, and the previous one is burned.
-    /// 3. Tokens on erc20Vault are swapped via AggregationRouterV5 so that the proportion matches the tokens on quickSwapVault.
-    /// 4. The strategy transfers all possible tokens from erc20Vault to quickSwapVault.
+    /// 2. If necessary, a new position is minted on kyberVault, and the previous one is burned.
+    /// 3. Tokens on erc20Vault are swapped via AggregationRouterV5 so that the proportion matches the tokens on kyberVault.
+    /// 4. The strategy transfers all possible tokens from erc20Vault to kyberVault.
     /// Only users with administrator or operator roles can call the function.
     /// @param deadline Timestamp by which the transaction must be completed
     /// @param swapData Data for swap on 1inch AggregationRouterV5
@@ -191,7 +191,7 @@ contract KyberPulseStrategy is ContractMeta, Multicall, DefaultAccessControlLate
     /// If any deviation is large than maxDevation parameter for the pool, then the transaction will be reverted with a LIMIT_OVERFLOW error.
     /// If there are no observations 10 seconds ago in any of the considered pools, then the transaction will be reverted with an INVALID_STATE error.
     /// @param mutableParams_ structure with all mutable params of the strategy
-    /// @param vaultPool pool of quickSwapVault
+    /// @param vaultPool pool of kyberVault
     function checkTickDeviation(
         ImmutableParams memory immutableParams_,
         MutableParams memory mutableParams_,
@@ -216,9 +216,9 @@ contract KyberPulseStrategy is ContractMeta, Multicall, DefaultAccessControlLate
     }
 
     /// @param mutableParams_ structure with all mutable params of the strategy
-    /// @param spotTick current spot tick of AlgebraPool of quickSwapVault
-    /// @param pool AlgebraPool of quickSwapVault
-    /// @param positionNft Nft of algebra position
+    /// @param spotTick current spot tick of Kyber pool of kyberVault
+    /// @param pool pool of kyberVault
+    /// @param positionNft Nft of kyber position
     /// @return newInterval expected interval after reblance
     /// @return neededNewInterval flag that is true if it is needed to mint new interval
     function calculateNewPosition(
@@ -255,15 +255,15 @@ contract KyberPulseStrategy is ContractMeta, Multicall, DefaultAccessControlLate
         neededNewInterval = true;
     }
 
-    /// @dev The function rebalances the position on the algebra pool. If there was a position in the quickSwapVault,
+    /// @dev The function rebalances the position on the algebra pool. If there was a position in the kyberVault,
     /// and the current tick is inside this position, taking into account the tickNeighborhood, then the position will not be rebalanced.
-    /// Otherwise, if there is a position in the quickSwapVault, then all tokens will be sent to erc20Vault, the new position will be mined,
+    /// Otherwise, if there is a position in the kyberVault, then all tokens will be sent to erc20Vault, the new position will be mined,
     /// and the old one will be burned.
     /// @param immutableParams_ structure with all immutable params of the strategy
     /// @param mutableParams_ structure with all mutable params of the strategy
-    /// @param spotTick current spot tick of algebraPool of quickSwapVault
-    /// @param pool algebraPool of quickSwapVault
-    /// @return Interval The position on the quickSwapVault after the function is executed.
+    /// @param spotTick current spot tick of pool of kyberVault
+    /// @param pool pool of kyberVault
+    /// @return Interval The position on the kyberVault after the function is executed.
     function _positionsRebalance(
         ImmutableParams memory immutableParams_,
         MutableParams memory mutableParams_,
@@ -317,7 +317,7 @@ contract KyberPulseStrategy is ContractMeta, Multicall, DefaultAccessControlLate
             })
         );
 
-        positionManager.transferFrom(address(this), address(vault), newNft);
+        positionManager.safeTransferFrom(address(this), address(vault), newNft);
 
         emit PositionMinted(newNft);
         if (positionNft != 0) {
@@ -328,7 +328,7 @@ contract KyberPulseStrategy is ContractMeta, Multicall, DefaultAccessControlLate
     }
 
     /// @dev calculate target ratio of token 1 to total capital after rebalance
-    /// @param interval current interval on quickSwapVault
+    /// @param interval current interval on kyberVault
     /// @param sqrtSpotPriceX96 sqrt price X96 of spot tick
     /// @param spotPriceX96 price X96 of spot tick
     /// @return targetRatioOfToken1X96 ratio of token 1 multiplied by 2^96
@@ -409,7 +409,7 @@ contract KyberPulseStrategy is ContractMeta, Multicall, DefaultAccessControlLate
     /// @dev calculates the target ratio of tokens and swaps them
     /// @param immutableParams_ structure with all immutable params of the strategy
     /// @param mutableParams_ structure with all mutable params of the strategy
-    /// @param interval current interval on quickSwapVault
+    /// @param interval current interval on kyberVault
     /// @param sqrtSpotPriceX96 sqrt price X96 of spot tick
     function _swapToTarget(
         ImmutableParams memory immutableParams_,
@@ -463,7 +463,7 @@ contract KyberPulseStrategy is ContractMeta, Multicall, DefaultAccessControlLate
         emit TokensSwapped(actualAmountIn, actualAmountOut, tokenInIndex);
     }
 
-    /// @dev pushed maximal possible amounts of tokens from erc20Vault to quickSwapVault
+    /// @dev pushed maximal possible amounts of tokens from erc20Vault to kyberVault
     /// @param immutableParams_ structure with all immutable params of the strategy
     function _pushIntoKyberSwap(ImmutableParams memory immutableParams_) private {
         (uint256[] memory tokenAmounts, ) = immutableParams_.erc20Vault.tvl();
@@ -479,7 +479,7 @@ contract KyberPulseStrategy is ContractMeta, Multicall, DefaultAccessControlLate
 
     /// @inheritdoc ILpCallback
     function depositCallback() external {
-        // pushes all tokens from erc20Vault to quickSwapVault to prevent possible attacks
+        // pushes all tokens from erc20Vault to kyberVault to prevent possible attacks
         _pushIntoKyberSwap(immutableParams);
     }
 
@@ -487,7 +487,7 @@ contract KyberPulseStrategy is ContractMeta, Multicall, DefaultAccessControlLate
     function withdrawCallback() external {}
 
     function _contractName() internal pure override returns (bytes32) {
-        return bytes32("QuickPulseStrategy");
+        return bytes32("KyberPulseStrategy");
     }
 
     function _contractVersion() internal pure override returns (bytes32) {
@@ -511,11 +511,11 @@ contract KyberPulseStrategy is ContractMeta, Multicall, DefaultAccessControlLate
     /// @param sender Sender of the call (msg.sender)
     event Rebalance(address indexed origin, address indexed sender);
 
-    /// @notice Emited when a new algebra position is created
-    /// @param tokenId nft of new algebra position
+    /// @notice Emited when a new kyber position is created
+    /// @param tokenId nft of new kyber position
     event PositionMinted(uint256 tokenId);
 
-    /// @notice Emited when a algebra position is burned
-    /// @param tokenId nft of algebra position
+    /// @notice Emited when a kyber position is burned
+    /// @param tokenId nft of kyber position
     event PositionBurned(uint256 tokenId);
 }
