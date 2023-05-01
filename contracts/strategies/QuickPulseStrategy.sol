@@ -482,7 +482,7 @@ contract QuickPulseStrategy is ContractMeta, Multicall, DefaultAccessControlLate
         address,
         uint256,
         bytes memory
-    ) external returns (bytes4) {
+    ) external pure returns (bytes4) {
         return this.onERC721Received.selector;
     }
 
