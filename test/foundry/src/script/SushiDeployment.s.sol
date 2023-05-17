@@ -47,6 +47,7 @@ contract SushiDeployment is Script {
     address public rootGovernance = 0x65a440a89824AB464d7c94B184eF494c1457258D;
     address public erc20Governance = 0xb55ef318B5F73414c91201Af4F467b6c5fE73Ece;
     address public uniV3Governance = 0x558055ae71ee1BC926905469301a232066eD4673;
+    address public mellowOracle = 0xA9FC72eE105D43C885E48Ab18148D308A55d04c7;
 
     address public manager = 0x1af415a1EbA07a4986a52B6f2e7dE7003D82231e;
     address public wrapper = 0xcA4f07803954291279deFA1f6a39f0674CE184AB;
@@ -104,6 +105,26 @@ contract SushiDeployment is Script {
         address[] memory tokens = new address[](2);
         tokens[0] = wsteth;
         tokens[1] = weth;
+
+        {
+            UniV3Vault singleton = new UniV3Vault();
+            IVaultGovernance.InternalParams memory ip = IVaultGovernance.InternalParams({
+                protocolGovernance: IProtocolGovernance(governance),
+                registry: IVaultRegistry(registry),
+                singleton: singleton
+            });
+            
+            
+            IUniV3VaultGovernance.DelayedProtocolParams memory dpp = IUniV3VaultGovernance.DelayedProtocolParams({
+                positionManager: INonfungiblePositionManager(manager),
+                oracle: IOracle(mellowOracle)
+            });
+
+            IUniV3VaultGovernance gg = new UniV3VaultGovernance(ip, dpp);
+            console2.log("uni governance for sushi:", address(gg));
+            return 0;
+
+        }
 
         {
             IERC20VaultGovernance erc20VaultGovernance = IERC20VaultGovernance(erc20Governance);
@@ -200,6 +221,8 @@ contract SushiDeployment is Script {
         vm.startBroadcast();
 
         kek();
+
+        return;
 
         IERC20(wsteth).transfer(address(strategy), 10**12);
         IERC20(weth).transfer(address(strategy), 10**12);
