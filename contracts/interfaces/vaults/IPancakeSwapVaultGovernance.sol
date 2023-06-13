@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 pragma solidity ^0.8.0;
 
-import "../external/univ3/INonfungiblePositionManager.sol";
+import "../external/pancakeswap/INonfungiblePositionManager.sol";
 import "../oracles/IOracle.sol";
 import "./IVaultGovernance.sol";
 import "./IPancakeSwapVault.sol";
 
 interface IPancakeSwapVaultGovernance is IVaultGovernance {
     /// @notice Params that could be changed by Protocol Governance with Protocol Governance delay.
-    /// @param positionManager Reference to UniV3 INonfungiblePositionManager
+    /// @param positionManager Reference to PancakeSwap INonfungiblePositionManager
     struct DelayedProtocolParams {
         INonfungiblePositionManager positionManager;
         IOracle oracle;
@@ -71,12 +71,12 @@ interface IPancakeSwapVaultGovernance is IVaultGovernance {
     /// @param vaultTokens_ ERC20 tokens that will be managed by this Vault
     /// @param owner_ Owner of the vault NFT
     /// @param fee_ Fee of the UniV3 pool
-    /// @param uniV3Helper_ address of helper for UniV3 arithmetic with ticks
+    /// @param helper_ address of helper for UniV3 arithmetic with ticks
     function createVault(
         address[] memory vaultTokens_,
         address owner_,
         uint24 fee_,
-        address uniV3Helper_,
+        address helper_,
         address masterChef_
     ) external returns (IPancakeSwapVault vault, uint256 nft);
 }

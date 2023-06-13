@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 pragma solidity ^0.8.0;
 
-import "../interfaces/external/univ3/INonfungiblePositionManager.sol";
-import "../interfaces/external/univ3/IUniswapV3Pool.sol";
-import "../interfaces/external/univ3/IUniswapV3Factory.sol";
+import "../interfaces/external/pancakeswap/INonfungiblePositionManager.sol";
+import "../interfaces/external/pancakeswap/IPancakeV3Pool.sol";
+import "../interfaces/external/pancakeswap/IPancakeV3Factory.sol";
 import "../interfaces/vaults/IPancakeSwapVaultGovernance.sol";
 import "../interfaces/vaults/IPancakeSwapVault.sol";
 import "../libraries/ExceptionsLibrary.sol";
@@ -13,7 +13,7 @@ import "../utils/PancakeSwapHelper.sol";
 import "../interfaces/external/pancakeswap/IMasterChef.sol";
 import "../interfaces/external/pancakeswap/ISmartRouter.sol";
 
-/// @notice Vault that interfaces UniswapV3 protocol in the integration layer.
+/// @notice Vault that interfaces PancakeV3 protocol in the integration layer.
 contract PancakeSwapVault is IPancakeSwapVault, IntegrationVault {
     using SafeERC20 for IERC20;
 
@@ -25,7 +25,7 @@ contract PancakeSwapVault is IPancakeSwapVault, IntegrationVault {
     uint256 public constant D9 = 10**9;
 
     /// @inheritdoc IPancakeSwapVault
-    IUniswapV3Pool public pool;
+    IPancakeV3Pool public pool;
     /// @inheritdoc IPancakeSwapVault
     uint256 public uniV3Nft;
     INonfungiblePositionManager private _positionManager;
@@ -82,8 +82,8 @@ contract PancakeSwapVault is IPancakeSwapVault, IntegrationVault {
         _positionManager = IPancakeSwapVaultGovernance(address(_vaultGovernance))
             .delayedProtocolParams()
             .positionManager;
-        pool = IUniswapV3Pool(
-            IUniswapV3Factory(_positionManager.factory()).getPool(_vaultTokens[0], _vaultTokens[1], fee_)
+        pool = IPancakeV3Pool(
+            IPancakeV3Factory(_positionManager.factory()).getPool(_vaultTokens[0], _vaultTokens[1], fee_)
         );
         masterChef = masterChef_;
         _helper = PancakeSwapHelper(helper_);
@@ -285,7 +285,7 @@ contract PancakeSwapVault is IPancakeSwapVault, IntegrationVault {
             ISmartRouter.ExactInputSingleParams({
                 tokenIn: params.cake,
                 tokenOut: params.underlyingToken,
-                fee: IUniswapV3Pool(params.poolForSwap).fee(),
+                fee: IPancakeV3Pool(params.poolForSwap).fee(),
                 recipient: address(this),
                 amountIn: amountIn,
                 amountOutMinimum: expectedAmountOut,

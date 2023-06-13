@@ -3,8 +3,8 @@ pragma solidity ^0.8.0;
 
 import "@openzeppelin/contracts/token/ERC721/IERC721Receiver.sol";
 import "./IIntegrationVault.sol";
-import "../external/univ3/INonfungiblePositionManager.sol";
-import "../external/univ3/IUniswapV3Pool.sol";
+import "../external/pancakeswap/INonfungiblePositionManager.sol";
+import "../external/pancakeswap/IPancakeV3Pool.sol";
 
 interface IPancakeSwapVault is IERC721Receiver, IIntegrationVault {
     struct Options {
@@ -19,8 +19,8 @@ interface IPancakeSwapVault is IERC721Receiver, IIntegrationVault {
     /// @notice Pancake farming pool manager
     function masterChef() external view returns (address);
 
-    /// @notice Reference to UniswapV3 pool.
-    function pool() external view returns (IUniswapV3Pool);
+    /// @notice Reference to PancakeV3Pool pool.
+    function pool() external view returns (IPancakeV3Pool);
 
     /// @notice NFT of UniV3 position manager
     function uniV3Nft() external view returns (uint256);

@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 pragma solidity ^0.8.0;
 
-import "../interfaces/external/univ3/IUniswapV3Factory.sol";
+import "../interfaces/external/pancakeswap/IPancakeV3Factory.sol";
 import "../interfaces/external/pancakeswap/IMasterChef.sol";
 import "../interfaces/vaults/IPancakeSwapVaultGovernance.sol";
 
 import "../libraries/CommonLibrary.sol";
-import "../libraries/external/OracleLibrary.sol";
-import "../libraries/external/PositionValue.sol";
+import "../interfaces/external/pancakeswap/libraries/OracleLibrary.sol";
+import "../interfaces/external/pancakeswap/libraries/PositionValue.sol";
 
 contract PancakeSwapHelper {
     INonfungiblePositionManager public immutable positionManager;
@@ -19,7 +19,7 @@ contract PancakeSwapHelper {
 
     function liquidityToTokenAmounts(
         uint128 liquidity,
-        IUniswapV3Pool pool,
+        IPancakeV3Pool pool,
         uint256 uniV3Nft
     ) external view returns (uint256[] memory tokenAmounts) {
         tokenAmounts = new uint256[](2);
@@ -38,7 +38,7 @@ contract PancakeSwapHelper {
 
     function tokenAmountsToLiquidity(
         uint256[] memory tokenAmounts,
-        IUniswapV3Pool pool,
+        IPancakeV3Pool pool,
         uint256 uniV3Nft
     ) external view returns (uint128 liquidity) {
         (, , , , , int24 tickLower, int24 tickUpper, , , , , ) = positionManager.positions(uniV3Nft);
@@ -78,9 +78,9 @@ contract PancakeSwapHelper {
     }
 
     /// @dev returns with "Invalid Token ID" for non-existent nfts
-    function getPoolByNft(uint256 uniV3Nft) public view returns (IUniswapV3Pool pool) {
+    function getPoolByNft(uint256 uniV3Nft) public view returns (IPancakeV3Pool pool) {
         (, , address token0, address token1, uint24 fee, , , , , , , ) = positionManager.positions(uniV3Nft);
-        pool = IUniswapV3Pool(IUniswapV3Factory(positionManager.factory()).getPool(token0, token1, fee));
+        pool = IPancakeV3Pool(IPancakeV3Factory(positionManager.factory()).getPool(token0, token1, fee));
     }
 
     /// @dev returns with "Invalid Token ID" for non-existent nfts
@@ -167,7 +167,7 @@ contract PancakeSwapHelper {
         view
         returns (uint256 priceX96)
     {
-        IUniswapV3Pool poolForSwap = IUniswapV3Pool(params.poolForSwap);
+        IPancakeV3Pool poolForSwap = IPancakeV3Pool(params.poolForSwap);
         (int24 averageTick, , bool withFail) = OracleLibrary.consult(params.poolForSwap, params.averageTickTimespan);
         require(!withFail, ExceptionsLibrary.INVALID_STATE);
         uint160 sqrtPriceX96 = TickMath.getSqrtRatioAtTick(averageTick);
@@ -209,7 +209,7 @@ contract PancakeSwapHelper {
         uint256 uniV3Nft_,
         address vaultGovernance_,
         uint256 vaultNft,
-        IUniswapV3Pool pool,
+        IPancakeV3Pool pool,
         address[] memory vaultTokens,
         address masterChef
     ) public view returns (uint256[] memory minTokenAmounts, uint256[] memory maxTokenAmounts) {

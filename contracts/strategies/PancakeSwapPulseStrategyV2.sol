@@ -8,9 +8,8 @@ import "../interfaces/utils/ILpCallback.sol";
 import "../interfaces/vaults/IERC20Vault.sol";
 import "../interfaces/vaults/IPancakeSwapVault.sol";
 
-import "../libraries/external/FullMath.sol";
-import "../libraries/external/OracleLibrary.sol";
-import "../libraries/external/TickMath.sol";
+import "../interfaces/external/pancakeswap/libraries/OracleLibrary.sol";
+import "../interfaces/external/pancakeswap/libraries/PositionValue.sol";
 
 import "../utils/ContractMeta.sol";
 import "../utils/DefaultAccessControlLateInit.sol";
@@ -141,7 +140,7 @@ contract PancakeSwapPulseStrategyV2 is ContractMeta, Multicall, DefaultAccessCon
         _requireAtLeastOperator();
         ImmutableParams memory immutableParams_ = immutableParams;
         MutableParams memory mutableParams_ = mutableParams;
-        IUniswapV3Pool pool = immutableParams_.pancakeSwapVault.pool();
+        IPancakeV3Pool pool = immutableParams_.pancakeSwapVault.pool();
         checkTickDeviation(mutableParams_, pool);
 
         (uint160 sqrtPriceX96, int24 spotTick, , , , , ) = pool.slot0();
@@ -202,8 +201,8 @@ contract PancakeSwapPulseStrategyV2 is ContractMeta, Multicall, DefaultAccessCon
     /// If any deviation is large than maxDevation parameter for the pool, then the transaction will be reverted with a LIMIT_OVERFLOW error.
     /// If there are no observations 10 seconds ago in any of the considered pools, then the transaction will be reverted with an INVALID_STATE error.
     /// @param mutableParams_ structure with all mutable params of the strategy
-    /// @param vaultPool PancakeSwapV3Pool of pancakeSwapVault
-    function checkTickDeviation(MutableParams memory mutableParams_, IUniswapV3Pool vaultPool) public view {
+    /// @param vaultPool PancakeV3Pool of pancakeSwapVault
+    function checkTickDeviation(MutableParams memory mutableParams_, IPancakeV3Pool vaultPool) public view {
         (, int24 spotTick, , , , , ) = vaultPool.slot0();
         (int24 averageTick, , bool withFail) = OracleLibrary.consult(
             address(vaultPool),
@@ -232,15 +231,15 @@ contract PancakeSwapPulseStrategyV2 is ContractMeta, Multicall, DefaultAccessCon
     }
 
     /// @param mutableParams_ structure with all mutable params of the strategy
-    /// @param spotTick current spot tick of PancakeSwapV3Pool of pancakeSwapVault
-    /// @param pool PancakeSwapV3Pool of pancakeSwapVault
+    /// @param spotTick current spot tick of PancakeV3Pool of pancakeSwapVault
+    /// @param pool PancakeV3Pool of pancakeSwapVault
     /// @param uniV3Nft Nft of PancakeSwap position
     /// @return newInterval expected interval after reblance
     /// @return neededNewInterval flag that is true if it is needed to mint new interval
     function calculateNewPosition(
         MutableParams memory mutableParams_,
         int24 spotTick,
-        IUniswapV3Pool pool,
+        IPancakeV3Pool pool,
         uint256 uniV3Nft
     ) public view returns (Interval memory newInterval, bool neededNewInterval) {
         int24 tickSpacing = pool.tickSpacing();
@@ -293,14 +292,14 @@ contract PancakeSwapPulseStrategyV2 is ContractMeta, Multicall, DefaultAccessCon
     /// and the old one will be burned.
     /// @param immutableParams_ structure with all immutable params of the strategy
     /// @param mutableParams_ structure with all mutable params of the strategy
-    /// @param spotTick current spot tick of PancakeSwapV3Pool of pancakeSwapVault
-    /// @param pool PancakeSwapV3Pool of pancakeSwapVault
+    /// @param spotTick current spot tick of PancakeV3Pool of pancakeSwapVault
+    /// @param pool PancakeV3Pool of pancakeSwapVault
     /// @return Interval The position on the pancakeSwapVault after the function is executed.
     function _positionsRebalance(
         ImmutableParams memory immutableParams_,
         MutableParams memory mutableParams_,
         int24 spotTick,
-        IUniswapV3Pool pool
+        IPancakeV3Pool pool
     ) private returns (Interval memory) {
         IPancakeSwapVault vault = immutableParams_.pancakeSwapVault;
         uint256 uniV3Nft = vault.uniV3Nft();
