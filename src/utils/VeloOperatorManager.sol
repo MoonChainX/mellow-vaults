@@ -6,17 +6,17 @@ import "../interfaces/external/velo/INonfungiblePositionManager.sol";
 
 import "../libraries/CommonLibrary.sol";
 
-import "../strategies/BaseAmmStrategy.sol";
 import "../strategies/PulseOperatorStrategy.sol";
 
 import "./DefaultAccessControl.sol";
 
 contract VeloOperatorManager is DefaultAccessControl {
-    using SafeERC20 for IERC20;
+    uint256 public constant Q96 = 2**96;
+    uint256 public constant Q48 = 2**48;
 
-    uint16 public constant MAX_OBSERVATIONS = 60000;
+    uint16 public constant MAX_OBSERVATIONS = 600;
     uint16 public constant DEFAULT_OBSERVATION_CARDINALITY = 600;
-    int24 public constant POSITION_WIDTH_COEFFICIENT = 4; // positionWidth = sigma * coeffient
+    int24 public constant POSITION_WIDTH_COEFFICIENT = 60; // positionWidth = sigma * coeffient
     int24 public constant MAX_POSITION_WIDTH_COEFFICIENT = 2; // maxPositionWidth = positionWidth * coefficient
 
     constructor(address admin) DefaultAccessControl(admin) {}
@@ -34,28 +34,49 @@ contract VeloOperatorManager is DefaultAccessControl {
     }
 
     function _manage(PulseOperatorStrategy strategy) private returns (int24 positionWidth, int24 maxPositionWidth) {
-        PulseOperatorStrategy.ImmutableParams memory operatorImmutableParams = strategy.getImmutableParams();
-        ICLPool pool = ICLPool(operatorImmutableParams.strategy.getImmutableParams().pool);
-        (
-            ,
-            int24 spotTick,
-            uint16 observationIndex,
-            uint16 observationCardinality,
-            uint16 observationCardinalityNext,
-
-        ) = ICLPool(pool).slot0();
-        if (observationCardinalityNext < DEFAULT_OBSERVATION_CARDINALITY) {
-            pool.increaseObservationCardinalityNext(DEFAULT_OBSERVATION_CARDINALITY);
-            return (0, 0);
+        PulseOperatorStrategy.ImmutableParams memory params = strategy.getImmutableParams();
+        ICLPool pool = ICLPool(params.strategy.getImmutableParams().pool);
+        (positionWidth, maxPositionWidth) = get(pool, params.tickSpacing);
+        if (positionWidth != 0 && maxPositionWidth != 0) {
+            PulseOperatorStrategy.MutableParams memory mutableParams = strategy.getMutableParams();
+            mutableParams.positionWidth = positionWidth;
+            mutableParams.maxPositionWidth = maxPositionWidth;
+            strategy.updateMutableParams(mutableParams);
         }
-        if (observationCardinality * 2 < DEFAULT_OBSERVATION_CARDINALITY) {
+    }
+
+    struct Stack {
+        int24 nextTick;
+        uint16 observationIndex;
+        uint16 observationCardinality;
+        uint32 nextTimestamp;
+        int56 nextCumulativeTick;
+    }
+
+    function get(ICLPool pool, int24 tickSpacing) public returns (int24 positionWidth, int24 maxPositionWidth) {
+        Stack memory stack;
+
+        {
+            uint16 observationCardinalityNext;
+            (
+                ,
+                stack.nextTick,
+                stack.observationIndex,
+                stack.observationCardinality,
+                observationCardinalityNext,
+
+            ) = ICLPool(pool).slot0();
+            if (observationCardinalityNext < DEFAULT_OBSERVATION_CARDINALITY) {
+                pool.increaseObservationCardinalityNext(DEFAULT_OBSERVATION_CARDINALITY);
+            }
+        }
+        if (stack.observationCardinality * 2 < DEFAULT_OBSERVATION_CARDINALITY) {
             // waiting for more observations
             return (0, 0);
         }
 
-        (uint32 nextTimestamp, int56 nextCumulativeTick, , ) = pool.observations(observationIndex);
-        int24 nextTick = spotTick;
-        uint16 lookback = observationCardinality;
+        (uint32 nextTimestamp, int56 nextCumulativeTick, , ) = pool.observations(stack.observationIndex);
+        uint16 lookback = stack.observationCardinality - 1;
         if (lookback > MAX_OBSERVATIONS) {
             lookback = MAX_OBSERVATIONS;
         }
@@ -64,38 +85,34 @@ contract VeloOperatorManager is DefaultAccessControl {
             int48 averageSqrDelta = 0;
             int48 averageDelta = 0;
             for (uint16 i = 1; i <= lookback; i++) {
-                uint256 index = (observationCardinality + observationIndex - i) % observationCardinality;
+                uint256 index = (stack.observationCardinality + stack.observationIndex - i) %
+                    stack.observationCardinality;
                 (uint32 timestamp, int56 tickCumulative, , ) = pool.observations(index);
                 int24 tick = int24((nextCumulativeTick - tickCumulative) / int56(uint56(nextTimestamp - timestamp)));
 
-                int48 delta = nextTick - tick;
+                int48 delta = stack.nextTick - tick;
                 if (delta < 0) delta = -delta;
                 averageDelta += delta;
                 averageSqrDelta += delta**2;
 
                 (nextTimestamp, nextCumulativeTick) = (timestamp, tickCumulative);
-                nextTick = tick;
+                stack.nextTick = tick;
             }
-            averageDelta /= int16(observationCardinality);
-            averageSqrDelta /= int16(observationCardinality);
+            averageDelta /= int16(lookback);
+            averageSqrDelta /= int16(lookback);
 
-            int48 d = averageSqrDelta - averageDelta;
+            int48 d = averageSqrDelta - averageDelta**2;
             sigma = int24(int256(CommonLibrary.sqrt(uint48(d))));
         }
-
         {
-            uint256 timespan = block.timestamp - nextTimestamp;
-            int24 coefficient = int24(int256(CommonLibrary.sqrt(7 days / timespan)));
-            positionWidth = sigma * coefficient * POSITION_WIDTH_COEFFICIENT;
+            uint256 coefficientX48 = CommonLibrary.sqrt(FullMath.mulDiv(7 days, Q96, block.timestamp - nextTimestamp));
+            positionWidth = int24(
+                int256(FullMath.mulDiv(uint24(sigma * POSITION_WIDTH_COEFFICIENT), coefficientX48, Q48))
+            );
         }
-        int24 tickSpacing = operatorImmutableParams.tickSpacing;
-        if (positionWidth % tickSpacing != 0) {
+        if (positionWidth % tickSpacing != 0 || positionWidth == 0) {
             positionWidth += tickSpacing - (positionWidth % tickSpacing);
         }
         maxPositionWidth = positionWidth * MAX_POSITION_WIDTH_COEFFICIENT;
-        PulseOperatorStrategy.MutableParams memory mutableParams = strategy.getMutableParams();
-        mutableParams.positionWidth = positionWidth;
-        mutableParams.maxPositionWidth = maxPositionWidth;
-        strategy.updateMutableParams(mutableParams);
     }
 }
